@@ -1,6 +1,6 @@
 # MD2Word - Markdown转Word排版助手
 
-声明：本项目仅供学习交流使用，在原项目基础上进行了一些修改和优化，感谢原作者的贡献，原项目地址：[https://github.com/chenningling/MD2Word](https://github.com/chenningling/MD2Word)。
+声明：本项目仅供学习交流使用，在[原项目](https://github.com/chenningling/MD2Word)基础上进行了一些修改和优化，感谢原作者的贡献。
 
 [中文](README.md) | [English](README_EN.md)
 
@@ -9,7 +9,7 @@
 ![React](https://img.shields.io/badge/React-19.1.0-blue.svg)
 ![Node](https://img.shields.io/badge/Node.js-Express-green.svg)
 
-MD2Word是一款功能强大的**Markdown转Word排版助手**，采用模块化架构设计，能够将Markdown文本快速转换为规范排版的Word文档。支持复杂的数学公式、图片处理、AI文本转换等高级功能。
+md2word是一款功能强大的**Markdown转Word排版助手**，采用模块化架构设计，能够将Markdown文本快速转换为规范排版的Word文档。支持复杂的数学公式、图片处理、AI文本转换等高级功能。
 
 ## ✨ 核心亮点
 
@@ -19,6 +19,8 @@ MD2Word是一款功能强大的**Markdown转Word排版助手**，采用模块化
 - 📱 **响应式设计** - 可调整的界面布局，支持多种屏幕尺寸
 - 🎨 **丰富模板** - 预设多种专业排版模板
 - 🔧 **高度可定制** - 支持自定义模板和详细排版设置
+- 🎯 **一键拖入** - 支持拖拽或选择MD文档直接导入，自动读取文档中的配图
+- 📦 **桌面应用** - 提供Linux、Windows、macOS平台的安装包，内置图片存储与公式转换服务，无需配置服务器
 
 ## 主要功能
 
@@ -26,6 +28,7 @@ MD2Word是一款功能强大的**Markdown转Word排版助手**，采用模块化
 - ✅ 支持完整的Markdown语法
 - ✅ 实时语法高亮显示
 - ✅ 自动保存编辑内容
+- ✅ **导入Markdown文档**：一键导入本地 `.md` 文档，自动读取并保存文档中引用的配图
 - ✅ **图片处理功能**：
   - 支持粘贴剪贴板中的图片
   - 支持上传本地图片
@@ -47,7 +50,8 @@ MD2Word是一款功能强大的**Markdown转Word排版助手**，采用模块化
 ### 📄 Word预览与导出
 - ✅ 实时预览Word排版效果
 - ✅ 支持多种格式元素（标题、段落、列表、表格、代码块等）
-- ✅ 支持Mermaid流程图渲染
+- ✅ 代码块语法高亮
+- ✅ 支持Mermaid图表渲染（流程图、时序图等），导出Word时自动转为高清图片
 - ✅ 导出为标准的.docx格式文件
 - ✅ 支持图片导出，保持图片质量和布局
 - ✅ **预览缩放功能**：可调整预览区域的缩放比例，方便查看文档细节
@@ -70,7 +74,9 @@ MD2Word是一款功能强大的**Markdown转Word排版助手**，采用模块化
 
 ## 🖥️ 桌面版（本地可执行应用）
 
-桌面版基于 Electron，将前端界面与后端服务（图片存储、LaTeX 公式转换）打包为一个本地应用，**无需联网、无需配置 OSS、无需安装 xsltproc**。
+桌面版基于 Electron，将前端界面与后端服务（图片存储、LaTeX 公式转换）打包为一个本地应用，**无需部署服务器、无需配置 OSS、无需安装 xsltproc**，编辑、导入与导出 Word 均在本机完成。
+
+> 预览区的 LaTeX 公式渲染需要联网加载 MathJax；离线时预览中的公式无法显示，但导出 Word 的公式转换不受影响。
 
 ### 新增功能：导入 Markdown 文档，自动读取配图
 - 点击编辑器右上角「**导入MD**」按钮（或菜单「文件 → 打开 Markdown…」/ `Ctrl+O`），选择本地 `.md` 文档
@@ -80,10 +86,9 @@ MD2Word是一款功能强大的**Markdown转Word排版助手**，采用模块化
   - `![](图片)`、`<img src="...">`（Typora 缩放图片）、引用式 `![][id]`、Obsidian `![[图片.png]]`
   - 网络图片（自动下载到本地，导出更稳定）
   - WEBP / TIFF 图片导出时自动转为 PNG
-- 未找到的图片会在导入后列出提示
-- 图片保存在应用数据目录下的 `uploads` 中（菜单「文件 → 打开图片存储目录」）
-
-> 网页版同样提供「导入MD」按钮：可同时选择 MD 文档与配图文件，或直接选择 MD 文档所在的文件夹。
+- 未找到的图片、下载失败的网络图片、无法导出的 SVG 图片会在导入后列出提示
+- 编辑器已有内容时，导入前会提示确认是否替换
+- 图片保存在应用数据目录下的 `uploads` 中（菜单「文件 → 打开图片存储目录」），相同图片自动去重
 
 ### 📦 打包说明
 
@@ -149,44 +154,47 @@ npm run electron:dev                 # 终端2：Electron 窗口，同时在 300
 - **公式转换样式表**：LaTeX 公式通过 SaxonJS 执行预编译的 `md2word-api/MML2OMML.sef.json` 转换为 Word 公式。如修改了 `MML2OMML.XSL`，请执行 `npm run build:xsl` 重新生成。
 - **应用图标**：使用 `public/logo512.png`，替换该文件后重新打包即可。
 
-## 🚀 快速开始
+## 🚀 快速开始（网页版）
 
 ### 📦 安装依赖
 ```bash
 # 克隆项目
-git clone <repository-url>
+git clone https://github.com/leonshx/md2word.git
 cd md2word
 
-# 安装前端依赖
+# 安装依赖（包含前端与后端服务所需依赖）
 npm install
 
-# 安装后端API依赖
-cd md2word-api
-npm install
-cd ..
+# 仅在需要使用阿里云OSS存储图片时，安装后端独立依赖
+cd md2word-api && npm install && cd ..
 ```
 
 ### ⚙️ 配置服务
 
 #### 1. 配置OSS服务（图片存储，可选）
-未配置 OSS 时，图片默认保存在 `md2word-api/uploads` 本地目录。如需使用阿里云OSS存储图片，请创建自己的OSS配置文件：
+默认无需任何配置：图片保存在 `md2word-api/uploads` 本地目录，并由后端服务通过 `/uploads/` 地址提供访问。如需使用阿里云OSS存储图片：
 
-1. 复制`src/services/ossConfig.js.example`为`src/services/ossConfig.js`
-2. 在`ossConfig.js`中填入您的阿里云OSS配置信息
+1. 复制`md2word-api/config.js.example`为`md2word-api/config.js`
+2. 在`config.js`中填入您的阿里云OSS配置信息（region、bucket、accessKeyId、accessKeySecret）
 
 #### 2. 启动后端API服务
 ```bash
-# 启动LaTeX公式转换服务
-cd md2word-api
-npm start
-# 服务将在 http://localhost:3001 启动
+# 启动后端服务（图片上传、Markdown导入、LaTeX公式转换）
+npm run server
+# 服务将在 http://localhost:3001 启动，可通过环境变量 PORT 修改端口
 ```
 
 ### 🎯 启动开发服务器
 ```bash
-# 启动前端开发服务器
+# 启动前端开发服务器（/uploads 图片请求会自动代理到 3001 端口的后端服务）
 npm start
 # 应用将在 http://localhost:3000 启动
+```
+
+### 🌐 本地部署（不使用开发服务器）
+```bash
+npm run build      # 构建前端
+npm run server     # 后端服务同时托管前端页面，访问 http://localhost:3001
 ```
 
 ## 📖 使用指南
@@ -197,8 +205,14 @@ npm start
 3. **格式设置**：点击右上角「排版格式设置」按钮调整文档格式
 4. **导出文档**：完成编辑后，点击「导出Word文档」按钮下载文件
 
+### 📂 导入Markdown文档
+1. 点击编辑器右上角的「导入MD」按钮
+2. **桌面版**：在弹出的对话框中选择 `.md` 文档，文档中引用的配图会被自动读取；也可直接把 `.md` 文件拖入编辑器，或使用菜单「文件 → 打开 Markdown…」（`Ctrl+O`）
+3. **网页版**：选择「选择MD文档及配图文件」（同时选中MD文档与其配图），或选择「选择MD文档所在文件夹」
+4. 导入完成后会提示读取到的配图数量，以及未找到的图片列表
+
 ### 🤖 AI文本转Markdown使用方法
-1. 点击左侧导航栏的「文本内容转MD」
+1. 点击左侧导航栏的「使用AI转MD」
 2. 在文本框中粘贴需要转换的普通文本
 3. 点击任一AI平台按钮（DeepSeek、Kimi或通义千问）
 4. 系统会自动复制提示词并跳转到对应AI平台
@@ -207,7 +221,7 @@ npm start
 
 ### 🖼️ 图片插入方法
 1. **粘贴图片**：直接复制图片，然后在编辑器中粘贴（Ctrl+V）
-2. **上传本地图片**：点击编辑器左上角的图片图标，选择本地图片文件
+2. **上传本地图片**：点击编辑器右上角的图片图标，选择本地图片文件
 3. **支持的格式**：JPG、PNG、GIF、BMP、TIFF、WEBP
 
 ### 🧮 LaTeX公式使用方法
@@ -240,10 +254,17 @@ npm start
 ### 后端技术
 | 技术 | 版本 | 用途 |
 |------|------|------|
-| **Node.js + Express** | - | API服务器 |
-| **MathJax** | 2.1.1 | 数学公式处理 |
-| **Saxon-JS** | 2.7.0 | XSLT转换 |
-| **阿里云OSS** | 6.17.1 | 图片存储 |
+| **Node.js + Express** | 4.21.2 | API服务器 |
+| **mathjax-node** | 2.1.1 | LaTeX转MathML |
+| **Saxon-JS** | 2.7.0 | MathML转Word公式（OMML），纯JS实现，跨平台 |
+| **multer** | 1.4.5 | 文件上传与Markdown导入 |
+| **阿里云OSS** | 6.17.1 | 图片存储（可选，默认本地存储） |
+
+### 桌面端技术
+| 技术 | 版本 | 用途 |
+|------|------|------|
+| **Electron** | 45.5.0 | 桌面应用框架 |
+| **electron-builder** | 26.0.12 | 打包Linux/Windows/macOS安装包 |
 
 ### 架构特点
 - 🏗️ **模块化设计** - v2.0.0重构，12个独立模块
@@ -276,9 +297,9 @@ npm start
 ## 📞 支持与反馈
 
 如果您在使用过程中遇到问题或有改进建议，欢迎：
-- 🐛 [提交 Issue](https://github.com/your-repo/issues)
-- 💬 [参与讨论](https://github.com/your-repo/discussions)
-- ⭐ [给项目点赞](https://github.com/your-repo)
+- 🐛 [提交 Issue](https://github.com/leonshx/md2word/issues)
+- 💬 [参与讨论](https://github.com/leonshx/md2word/discussions)
+- ⭐ [给项目点赞](https://github.com/leonshx/md2word)
 
 ---
 

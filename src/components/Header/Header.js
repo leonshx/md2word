@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Layout, Button, Typography, Space, Tooltip, message } from 'antd';
+import { Layout, Button, Space, Tooltip, message } from 'antd';
 import { 
   SettingOutlined, 
   ExportOutlined, 
@@ -11,7 +11,6 @@ import { exportToWord } from '../../services/exportService';
 import { getLatexExportService } from '../../services/latexExportService';
 
 const { Header: AntHeader } = Layout;
-const { Title } = Typography;
 
 // 添加全局样式以修复下拉菜单对齐问题
 const addGlobalStyle = () => {
@@ -38,24 +37,13 @@ const addGlobalStyle = () => {
 
 const StyledHeader = styled(AntHeader)`
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: center;
   background-color: #fff;
   padding: 0 20px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
   height: 64px;
   line-height: 64px;
-`;
-
-const HeaderLeft = styled.div`
-  display: flex;
-  align-items: center;
-`;
-
-const HeaderTitle = styled(Title)`
-  margin: 0 !important;
-  font-size: 20px !important;
-  color: #1890ff !important;
 `;
 
 const ButtonGroup = styled(Space)`
@@ -112,10 +100,6 @@ const Header = ({ toggleSettings, settingsVisible }) => {
   
   return (
     <StyledHeader>
-      <HeaderLeft>
-        <HeaderTitle level={3}>Word快速排版助手——MD2Word</HeaderTitle>
-      </HeaderLeft>
-      
       <ButtonGroup>
         <Button 
           type={settingsVisible ? "primary" : "default"}

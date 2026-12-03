@@ -1,6 +1,7 @@
 import { Paragraph, ImageRun, AlignmentType, TextRun } from 'docx';
 import { dataUriToUint8Array, isImageUrl } from '../../../utils/imageUtils';
 import axios from 'axios';
+import { renderMermaidToPng, isMermaidCode } from '../../../utils/mermaidUtils';
 
 /**
  * 图片处理模块
@@ -47,7 +48,25 @@ export const processSpecialTokens = async (tokens) => {
   
   // 然后处理所有token
   for (const token of tokens) {
-    if (token.type === 'code') {
+    if (token.type === 'code' && isMermaidCode((token.lang || '').trim().split(/\s+/)[0])) {
+      try {
+        // Mermaid 图表渲染为图片（按 2 倍像素渲染，导出尺寸取一半，最大宽度 600px）
+        const { dataUrl, width, height } = await renderMermaidToPng(token.text);
+        const ratio = Math.min(1, 600 / (width / 2));
+        processedTokens.push({
+          type: 'image',
+          text: 'Mermaid Diagram',
+          dataUrl,
+          width: Math.round((width / 2) * ratio),
+          height: Math.round((height / 2) * ratio),
+          raw: token.raw
+        });
+        continue;
+      } catch (error) {
+        console.error('[Image Processor] Mermaid 图表渲染失败，按代码块导出:', error);
+        processedTokens.push(token);
+      }
+    } else if (token.type === 'code') {
       // 处理普通代码块，确保它们被正确添加到处理后的tokens中
       console.log('[Image Processor] 处理普通代码块:', token.lang, token.text ? token.text.substring(0, 30) + '...' : '无内容');
       processedTokens.push({

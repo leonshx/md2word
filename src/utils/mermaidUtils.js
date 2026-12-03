@@ -1,20 +1,69 @@
 import mermaid from 'mermaid';
-import { toPng } from 'html-to-image';
 
 // 初始化Mermaid配置
+// 关闭 HTML 标签（foreignObject），生成纯 SVG，才能可靠地绘制到 canvas 转为 PNG
 mermaid.initialize({
   startOnLoad: false,
   theme: 'default',
   securityLevel: 'loose',
-  fontFamily: 'Arial, sans-serif',
+  fontFamily: 'Arial, "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif',
   fontSize: 14,
   logLevel: 'error',
+  htmlLabels: false,
+  flowchart: { htmlLabels: false },
+});
+
+const PIXEL_RATIO = 2;
+const RENDER_TIMEOUT_MS = 10000;
+
+/**
+ * 获取 SVG 的实际尺寸
+ * @param {SVGSVGElement} svgElement
+ * @returns {{width: number, height: number}}
+ */
+const getSvgSize = (svgElement) => {
+  const viewBox = (svgElement.getAttribute('viewBox') || '').split(/[\s,]+/).map(Number);
+  if (viewBox.length === 4 && viewBox[2] > 0 && viewBox[3] > 0) {
+    return { width: viewBox[2], height: viewBox[3] };
+  }
+  return {
+    width: parseFloat(svgElement.getAttribute('width')) || 500,
+    height: parseFloat(svgElement.getAttribute('height')) || 300,
+  };
+};
+
+/**
+ * 将SVG字符串绘制为PNG
+ * @param {string} svgText - SVG字符串
+ * @param {number} width - 宽度（CSS像素）
+ * @param {number} height - 高度（CSS像素）
+ * @returns {Promise<string>} PNG data URL
+ */
+const svgToPng = (svgText, width, height) => new Promise((resolve, reject) => {
+  const img = new Image();
+  const timer = setTimeout(() => reject(new Error('图表渲染超时')), RENDER_TIMEOUT_MS);
+  img.onload = () => {
+    clearTimeout(timer);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(width * PIXEL_RATIO);
+    canvas.height = Math.ceil(height * PIXEL_RATIO);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = 'white';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    resolve(canvas.toDataURL('image/png'));
+  };
+  img.onerror = () => {
+    clearTimeout(timer);
+    reject(new Error('图片加载失败'));
+  };
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgText)}`;
 });
 
 /**
  * 将Mermaid代码转换为PNG图片
  * @param {string} mermaidCode - Mermaid语法代码
- * @returns {Promise<{dataUrl: string, width: number, height: number}>} - 包含图片数据和尺寸的对象
+ * @returns {Promise<{dataUrl: string, width: number, height: number}>} - 包含图片数据和尺寸的对象（尺寸为PNG像素，按2倍渲染）
  */
 export const renderMermaidToPng = async (mermaidCode) => {
   try {
@@ -26,90 +75,27 @@ export const renderMermaidToPng = async (mermaidCode) => {
       throw new Error(`Mermaid代码格式错误: ${parseError.message}`);
     }
 
-    // 创建临时容器
-    const container = document.createElement('div');
-    container.style.position = 'absolute';
-    container.style.left = '-9999px';
-    container.style.top = '-9999px';
-    container.style.width = 'auto';
-    container.style.height = 'auto';
-    container.style.background = 'white';
-    container.style.padding = '20px';
-    document.body.appendChild(container);
-
-    // 生成随机ID
+    // 渲染Mermaid图表
     const id = `mermaid-${Math.random().toString(36).substring(2, 10)}`;
-    container.id = id;
+    const { svg } = await mermaid.render(id, mermaidCode);
 
-    try {
-      // 渲染Mermaid图表
-      const { svg } = await mermaid.render(id, mermaidCode);
-      container.innerHTML = svg;
-      
-      // 获取SVG元素
-      const svgElement = container.querySelector('svg');
-      if (!svgElement) {
-        throw new Error('无法找到渲染后的SVG元素');
-      }
-      
-      // 确保SVG有明确的宽高
-      if (!svgElement.hasAttribute('width') || !svgElement.hasAttribute('height')) {
-        try {
-          const bbox = svgElement.getBBox();
-          svgElement.setAttribute('width', `${Math.max(bbox.width + 40, 200)}px`);
-          svgElement.setAttribute('height', `${Math.max(bbox.height + 40, 100)}px`);
-        } catch (bboxError) {
-          // 如果无法获取 bbox，设置默认尺寸
-          svgElement.setAttribute('width', '500px');
-          svgElement.setAttribute('height', '300px');
-        }
-      }
-      
-      // 转换为PNG，添加超时处理
-      const dataUrlPromise = toPng(container, { 
-        backgroundColor: 'white',
-        pixelRatio: 2,
-        quality: 0.9,
-        cacheBust: true
-      });
-      
-      // 添加超时处理
-      const timeoutPromise = new Promise((_, reject) => {
-        setTimeout(() => reject(new Error('图表渲染超时')), 10000);
-      });
-      
-      const dataUrl = await Promise.race([dataUrlPromise, timeoutPromise]);
-      
-      // 获取尺寸
-      const img = new Image();
-      await new Promise((resolve, reject) => {
-        img.onload = resolve;
-        img.onerror = () => reject(new Error('图片加载失败'));
-        img.src = dataUrl;
-        
-        // 图片加载超时
-        setTimeout(() => {
-          if (!img.complete) {
-            reject(new Error('图片加载超时'));
-          }
-        }, 5000);
-      });
-      
-      return {
-        dataUrl,
-        width: img.width,
-        height: img.height,
-      };
-    } finally {
-      // 清理临时元素
-      if (container.parentNode) {
-        try {
-          document.body.removeChild(container);
-        } catch (error) {
-          console.error('清理临时元素失败:', error);
-        }
-      }
+    const svgElement = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
+    if (!svgElement || svgElement.nodeName !== 'svg') {
+      throw new Error('无法找到渲染后的SVG元素');
     }
+
+    // 设置明确的宽高（Mermaid 默认 width="100%"，作为图片加载时无法确定尺寸）
+    const { width, height } = getSvgSize(svgElement);
+    svgElement.setAttribute('width', width);
+    svgElement.setAttribute('height', height);
+    svgElement.style.maxWidth = 'none';
+
+    const dataUrl = await svgToPng(new XMLSerializer().serializeToString(svgElement), width, height);
+    return {
+      dataUrl,
+      width: Math.ceil(width * PIXEL_RATIO),
+      height: Math.ceil(height * PIXEL_RATIO),
+    };
   } catch (error) {
     console.error('渲染Mermaid图表失败:', error);
     throw new Error(`渲染Mermaid图表失败: ${error.message}`);

@@ -450,21 +450,25 @@ const WordPreview = () => {
   
   // 配置marked选项，确保表格正确渲染
   const markedOptions = useMemo(() => {
+    // marked v8+ 已移除 highlight 选项，通过自定义 renderer.code 处理 Mermaid 与代码高亮
+    const renderer = new marked.Renderer();
+    const defaultCode = renderer.code.bind(renderer);
+    renderer.code = (token) => {
+      const lang = (token.lang || '').trim().split(/\s+/)[0];
+      if (isMermaidCode(lang)) {
+        // 对于Mermaid代码，返回一个特殊标记，后续会被替换
+        return `<div class="mermaid-placeholder" data-code="${encodeURIComponent(token.text)}"></div>`;
+      }
+      // 使用Prism进行代码高亮
+      if (Prism.languages[lang]) {
+        return `<pre><code class="language-${lang}">${Prism.highlight(token.text, Prism.languages[lang], lang)}</code></pre>\n`;
+      }
+      return defaultCode(token); // 如果没有对应的语言，使用默认渲染
+    };
     return {
       gfm: true, // 启用GitHub风格的Markdown
       breaks: true, // 允许回车换行
-      tables: true, // 启用表格支持
-      highlight: (code, lang) => {
-        if (isMermaidCode(lang)) {
-          // 对于Mermaid代码，返回一个特殊标记，后续会被替换
-          return `<div class="mermaid-placeholder" data-code="${encodeURIComponent(code)}"></div>`;
-        }
-        // 使用Prism进行代码高亮
-        if (Prism.languages[lang]) {
-          return Prism.highlight(code, Prism.languages[lang], lang);
-        }
-        return code; // 如果没有对应的语言，返回原始代码
-      }
+      renderer
     };
   }, []);
   
@@ -601,12 +605,12 @@ const WordPreview = () => {
         for (const placeholder of mermaidPlaceholders) {
           try {
             const code = decodeURIComponent(placeholder.getAttribute('data-code'));
-            const { dataUrl } = await renderMermaidToPng(code);
+            const { dataUrl, width } = await renderMermaidToPng(code);
             
-            // 创建图片元素替换占位符
+            // 创建图片元素替换占位符（图片按2倍像素渲染，显示宽度取一半以保证清晰）
             const imgElement = document.createElement('div');
             imgElement.className = 'mermaid-diagram';
-            imgElement.innerHTML = `<img src="${dataUrl}" alt="Mermaid Diagram" class="markdown-image" />`;
+            imgElement.innerHTML = `<img src="${dataUrl}" alt="Mermaid Diagram" class="markdown-image" width="${Math.round(width / 2)}" />`;
             
             // 为Mermaid图表添加加载事件
             const mermaidImg = imgElement.querySelector('img');

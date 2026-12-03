@@ -141,7 +141,7 @@ const createWindow = () => {
     height: 900,
     minWidth: 960,
     minHeight: 600,
-    title: 'MD2Word',
+    title: 'md2word快速排版助手',
     icon: path.join(__dirname, '..', 'public', 'logo512.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
