@@ -450,21 +450,51 @@ const LATEX_TOKEN_RE = new RegExp(`(<p>)?${LATEX_TOKEN_PREFIX}(\\d+)X(<\\/p>)?`,
  * （如 \\ 、\{ 、\| 被当作转义字符，_ 、* 被解析为强调，换行被转为 <br>）
  * 代码块与行内代码中的 $ 不作处理
  * @param {string} markdown - Markdown 原文
- * @returns {{text: string, formulas: Array<{latex: string, display: boolean}>}}
+ * @returns {{text: string, formulas: Array<{latex: string, display: boolean}>, toOriginalOffset: Function}}
+ *   toOriginalOffset 将替换后文本中的偏移量换算为原文偏移量
  */
 export const protectLatexFormulas = (markdown) => {
   const formulas = [];
-  const toToken = (latex, display) => {
-    formulas.push({ latex: latex.trim(), display });
-    return `${LATEX_TOKEN_PREFIX}${formulas.length - 1}X`;
-  };
+  const replacements = []; // { protStart, protEnd, origStart, origEnd }
+  let origBase = 0;
+  let protBase = 0;
   // 按代码块/行内代码切分，奇数段为代码
   const parts = (markdown || '').split(/(^ {0,3}(?:```|~~~)[^\n]*\n[\s\S]*?^ {0,3}(?:```|~~~)[^\n]*$|`[^`\n]+`)/m);
-  const text = parts.map((part, i) => (i % 2 === 1 ? part : part
-    .replace(/(?<!\\)\$\$([\s\S]+?)(?<!\\)\$\$/g, (m, latex) => toToken(latex, true))
-    .replace(/(?<![\\$])\$(?!\$)([^$\n]*?[^$\s\\][^$\n]*?)(?<!\\)\$(?!\$)/g, (m, latex) => toToken(latex, false))
-  )).join('');
-  return { text, formulas };
+  const text = parts.map((part, i) => {
+    let shift = 0;
+    const result = i % 2 === 1 ? part : part.replace(
+      /(?<!\\)\$\$([\s\S]+?)(?<!\\)\$\$|(?<![\\$])\$(?!\$)([^$\n]*?[^$\s\\][^$\n]*?)(?<!\\)\$(?!\$)/g,
+      (match, block, inline, offset) => {
+        const display = block !== undefined;
+        formulas.push({ latex: (display ? block : inline).trim(), display });
+        const token = `${LATEX_TOKEN_PREFIX}${formulas.length - 1}X`;
+        const protStart = protBase + offset + shift;
+        replacements.push({
+          protStart,
+          protEnd: protStart + token.length,
+          origStart: origBase + offset,
+          origEnd: origBase + offset + match.length
+        });
+        shift += token.length - match.length;
+        return token;
+      }
+    );
+    origBase += part.length;
+    protBase += result.length;
+    return result;
+  }).join('');
+
+  const toOriginalOffset = (offset) => {
+    let delta = 0;
+    for (const r of replacements) {
+      if (offset < r.protStart) break;
+      if (offset < r.protEnd) return r.origStart;
+      delta = r.origEnd - r.protEnd;
+    }
+    return offset + delta;
+  };
+
+  return { text, formulas, toOriginalOffset };
 };
 
 /**

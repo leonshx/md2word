@@ -9,6 +9,7 @@ import { ReloadOutlined, PictureOutlined, InfoCircleOutlined, CloseOutlined, Fil
 import { getWordSupportedImageFormats, imageUrlToMarkdown } from '../../utils/imageUtils';
 import { uploadImage } from '../../services/apiService';
 import { isDesktopApp, isMarkdownFile, openMarkdownWithDialog, onDesktopMarkdownImported, importMarkdownFromFiles } from '../../services/markdownImportService';
+import { registerEditor } from '../../utils/scrollSync';
 
 const EditorContainer = styled.div`
   flex: 1;
@@ -44,6 +45,11 @@ const EditorContent = styled.div`
   position: relative;
   outline: ${props => (props.$dragOver ? '2px dashed #1890ff' : 'none')};
   outline-offset: -4px;
+  
+  /* CodeMirror 外层包裹元素撑满容器，使编辑器自身滚动（同步滚动依赖编辑器的滚动容器） */
+  & > div:first-child {
+    height: 100%;
+  }
   
   .cm-editor {
     height: 100%;
@@ -225,8 +231,12 @@ const MarkdownEditor = () => {
   const detectionTimeoutRef = useRef(null);
 
   // 获取编辑器实例
+  const unregisterEditorRef = useRef(null);
   const handleEditorCreated = (editor) => {
     editorRef.current = editor;
+    // 注册到双栏同步滚动
+    unregisterEditorRef.current?.();
+    unregisterEditorRef.current = registerEditor(editor);
   };
 
   // 段落检测函数
@@ -304,6 +314,7 @@ const MarkdownEditor = () => {
   // 清理定时器
   useEffect(() => {
     return () => {
+      unregisterEditorRef.current?.();
       if (detectionTimeoutRef.current) {
         clearTimeout(detectionTimeoutRef.current);
       }

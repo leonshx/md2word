@@ -1,14 +1,15 @@
-import React, { useMemo, useEffect, useState } from 'react';
+import React, { useMemo, useEffect, useState, useRef } from 'react';
 import { marked } from 'marked';
 import styled from 'styled-components';
 import { useDocument } from '../../contexts/DocumentContext/DocumentContext';
 import Prism from 'prismjs';
 import 'prismjs/themes/prism.css';
 import { renderMermaidToPng, isMermaidCode } from '../../utils/mermaidUtils';
-import { InfoCircleOutlined, ZoomInOutlined, ZoomOutOutlined } from '@ant-design/icons';
+import { InfoCircleOutlined, ZoomInOutlined, ZoomOutOutlined, LinkOutlined, DisconnectOutlined } from '@ant-design/icons';
 import { Tooltip, Button, Dropdown, Space } from 'antd';
 import { getMappedFont } from '../../utils/fontUtils';
 import { protectLatexFormulas, restoreLatexFormulas } from '../../utils/latexUtils';
+import { registerPreview, resyncPreview, isSyncScrollEnabled, setSyncScrollEnabled, onSyncScrollChange, addSourceLineAnchors, applyChildSourceLines } from '../../utils/scrollSync';
 import { processLatexInPreview, getLatexPreviewStyles } from '../WordPreview/LaTeXRenderer';
 import { addDebugTools, waitAndTestMathJax } from '../../utils/latexDebug';
 
@@ -315,6 +316,13 @@ const WordDocument = styled.div`
     display: block;
   }
   
+  /* 同步滚动的源码行号锚点 */
+  .source-line-anchor {
+    height: 0;
+    margin: 0;
+    padding: 0;
+  }
+  
   /* Mermaid图表样式 */
   .mermaid-diagram {
     text-align: center;
@@ -450,6 +458,12 @@ const WordPreview = () => {
   const [zoom, setZoom] = useState(1); // 默认缩放比例为1 (100%)
   const [mathJaxReady, setMathJaxReady] = useState(Boolean(window.MathJax && window.MathJax.tex2svg));
   const [mathJaxLoadCount, setMathJaxLoadCount] = useState(0);
+  const previewContentRef = useRef(null);
+  const [syncScroll, setSyncScroll] = useState(isSyncScrollEnabled());
+  
+  // 双栏同步滚动
+  useEffect(() => registerPreview(previewContentRef.current), []);
+  useEffect(() => onSyncScrollChange(setSyncScroll), []);
   
   // MathJax 异步加载完成后重新渲染预览
   useEffect(() => {
@@ -536,19 +550,35 @@ const WordPreview = () => {
         console.log('[Word Preview] 开始处理 Markdown 内容');
         
         // 第一步：将 LaTeX 公式替换为占位符后再解析 Markdown，避免公式被 Markdown 语法破坏
-        const { text: protectedMarkdown, formulas: latexFormulas } = protectLatexFormulas(markdown);
+        const { text: protectedMarkdown, formulas: latexFormulas, toOriginalOffset } = protectLatexFormulas(markdown);
         console.log(`[Word Preview] 发现 ${latexFormulas.length} 个 LaTeX 公式`);
         
         // 设置marked选项
         marked.setOptions(markedOptions);
         
+        // 为每个顶层块插入源码行号锚点（用于双栏同步滚动）
+        const lineStarts = [0];
+        for (let i = 0; i < markdown.length; i++) if (markdown[i] === '\n') lineStarts.push(i + 1);
+        const offsetToLine = (offset) => {
+          const original = toOriginalOffset(offset);
+          let lo = 0;
+          let hi = lineStarts.length - 1;
+          while (lo < hi) {
+            const mid = (lo + hi + 1) >> 1;
+            if (lineStarts[mid] <= original) lo = mid; else hi = mid - 1;
+          }
+          return lo + 1;
+        };
+        const tokens = addSourceLineAnchors(marked.lexer(protectedMarkdown), offsetToLine);
+        
         // 将markdown转换为HTML，并把公式占位符替换为渲染结果
-        const html = restoreLatexFormulas(marked(protectedMarkdown), latexFormulas, renderLatexToHtml);
+        const html = restoreLatexFormulas(marked.parser(tokens), latexFormulas, renderLatexToHtml);
         
         // 查找所有Mermaid占位符
         const tempDiv = document.createElement('div');
         // 🔧 关键修复：使用修复后的HTML
         tempDiv.innerHTML = html;
+        applyChildSourceLines(tempDiv);
         
         // 🔍 调试：检查DOM设置后是否重新编码了HTML实体
         console.log(`[Word Preview] 🔍 设置tempDiv.innerHTML后检查:`, {
@@ -729,6 +759,8 @@ const WordPreview = () => {
   useEffect(() => {
     if (processedHtml) {
       Prism.highlightAll();
+      // 内容更新后按编辑器位置重新对齐预览
+      resyncPreview();
     }
   }, [processedHtml]);
 
@@ -769,6 +801,17 @@ const WordPreview = () => {
               disabled={zoom >= zoomOptions[zoomOptions.length - 1].value}
             />
           </ZoomControls>
+          <Tooltip title={syncScroll ? '同步滚动已开启：编辑器与预览滚动位置联动，点击关闭' : '同步滚动已关闭，点击开启'}>
+            <Button
+              type={syncScroll ? 'link' : 'text'}
+              size="small"
+              icon={syncScroll ? <LinkOutlined /> : <DisconnectOutlined />}
+              onClick={() => setSyncScrollEnabled(!syncScroll)}
+              style={{ marginLeft: 8 }}
+            >
+              同步滚动
+            </Button>
+          </Tooltip>
         </div>
         <PreviewHint>
           <Tooltip title="由于浏览器渲染限制，预览效果与实际Word文档可能存在差异，特别是字体显示。导出后的文档将正确应用您选择的所有格式。">
@@ -776,7 +819,7 @@ const WordPreview = () => {
           </Tooltip>
         </PreviewHint>
       </PreviewHeader>
-      <PreviewContent>
+      <PreviewContent ref={previewContentRef}>
         <WordDocument 
           marginTop={page.margin.top}
           marginRight={page.margin.right}
