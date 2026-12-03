@@ -1,5 +1,7 @@
 # MD2Word - Markdown转Word排版助手
 
+声明：本项目仅供学习交流使用，在原项目基础上进行了一些修改和优化，感谢原作者的贡献，原项目地址：[https://github.com/chenningling/MD2Word](https://github.com/chenningling/MD2Word)。
+
 [中文](README.md) | [English](README_EN.md)
 
 ![Version](https://img.shields.io/badge/version-2.0.0-blue.svg)
@@ -66,6 +68,87 @@ MD2Word是一款功能强大的**Markdown转Word排版助手**，采用模块化
 - ✅ 界面布局自动保存，下次打开恢复上次设置
 - ✅ **Markdown语法学习**：内置语法指南和示例
 
+## 🖥️ 桌面版（本地可执行应用）
+
+桌面版基于 Electron，将前端界面与后端服务（图片存储、LaTeX 公式转换）打包为一个本地应用，**无需联网、无需配置 OSS、无需安装 xsltproc**。
+
+### 新增功能：导入 Markdown 文档，自动读取配图
+- 点击编辑器右上角「**导入MD**」按钮（或菜单「文件 → 打开 Markdown…」/ `Ctrl+O`），选择本地 `.md` 文档
+- 也可以直接把 `.md` 文件**拖入编辑器**，或在命令行/「打开方式」中用 MD2Word 打开 `.md` 文件
+- 自动读取文档中引用的配图并保存到本地，预览和导出 Word 时均可正常显示，支持：
+  - 相对路径 / 绝对路径 / `file://` 链接（含中文、空格、URL 编码的文件名）
+  - `![](图片)`、`<img src="...">`（Typora 缩放图片）、引用式 `![][id]`、Obsidian `![[图片.png]]`
+  - 网络图片（自动下载到本地，导出更稳定）
+  - WEBP / TIFF 图片导出时自动转为 PNG
+- 未找到的图片会在导入后列出提示
+- 图片保存在应用数据目录下的 `uploads` 中（菜单「文件 → 打开图片存储目录」）
+
+> 网页版同样提供「导入MD」按钮：可同时选择 MD 文档与配图文件，或直接选择 MD 文档所在的文件夹。
+
+### 📦 打包说明
+
+#### 1. 环境要求
+- Node.js ≥ 18（已在 Node.js 26 / npm 11 下验证）
+- 各平台安装包需要在对应系统上打包：Linux 包在 Linux 上、Windows 包在 Windows 上、macOS 包在 macOS 上
+- 打包过程需要联网下载 Electron 及打包工具（首次约 130 MB，之后使用缓存）
+
+#### 2. 安装依赖
+```bash
+git clone https://github.com/leonshx/md2word.git
+cd md2word
+npm install        # 项目 .npmrc 已启用 legacy-peer-deps，无需额外参数
+```
+
+> npm 11 默认可能拦截依赖的安装脚本，导致 Electron 本体未下载（`node_modules/electron/dist` 不存在）。此时手动执行：
+> ```bash
+> node node_modules/electron/install.js
+> ```
+
+> 国内网络下载 Electron 较慢时，可先设置镜像再安装/打包：
+> ```bash
+> export ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/
+> export ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/
+> ```
+
+#### 3. 打包
+| 命令 | 产物（位于 `dist/` 目录） | 说明 |
+|------|------|------|
+| `npm run dist:linux` | `MD2Word-<版本>.AppImage` | Linux 单文件可执行程序 |
+| `npm run dist:win` | `MD2Word Setup <版本>.exe`、`MD2Word <版本>.exe` | Windows 安装包、免安装便携版 |
+| `npm run dist:mac` | `MD2Word-<版本>.dmg`（Apple 芯片为 `MD2Word-<版本>-arm64.dmg`） | macOS 安装镜像 |
+| `npm run dist` | 当前系统对应的安装包 | — |
+
+每个打包命令都会先执行 `npm run build` 构建前端，再由 electron-builder 打包。`dist/<平台>-unpacked/` 为未压缩的应用目录，可直接运行用于测试。版本号取自 `package.json` 的 `version` 字段，打包配置位于 `package.json` 的 `build` 字段。
+
+#### 4. 运行安装包
+- **Linux**：
+  ```bash
+  chmod +x MD2Word-*.AppImage
+  ./MD2Word-*.AppImage              # 也可附带文件路径直接打开：./MD2Word-*.AppImage 文档.md
+  ```
+  如提示缺少 FUSE，请安装 `libfuse2`（Ubuntu：`sudo apt install libfuse2`），或使用 `--appimage-extract-and-run` 参数运行。
+- **Windows**：运行安装包按向导安装（可选择安装目录），或直接双击便携版运行。首次运行如出现 SmartScreen 提示，点击「更多信息 → 仍要运行」。
+- **macOS**：打开 dmg 将 MD2Word 拖入「应用程序」。安装包未签名，首次打开需右键点击应用选择「打开」。
+
+#### 5. 开发调试（不打包）
+```bash
+npm run build && npm run electron    # 使用构建产物以桌面模式运行
+
+# 前端热更新调试（两个终端，适用于 Linux/macOS）
+npm start                            # 终端1：React 开发服务器 http://localhost:3000
+npm run electron:dev                 # 终端2：Electron 窗口，同时在 3001 端口启动后端服务
+```
+
+#### 6. 常见问题
+- **从 VS Code 等基于 Electron 的 IDE 终端启动时报错 `Cannot read properties of undefined (reading 'handle')`**：IDE 设置了环境变量 `ELECTRON_RUN_AS_NODE`，请先取消：`env -u ELECTRON_RUN_AS_NODE npm run electron`。直接双击安装包运行不受影响。
+- **端口**：桌面版内置服务固定监听 `127.0.0.1:17321`（以保证编辑内容与自定义模板能够持久保存），端口被占用时自动改用随机端口。
+- **数据目录**（编辑内容、模板设置、导入的图片 `uploads/`）：
+  - Linux：`~/.config/md2word`
+  - Windows：`%APPDATA%\md2word`
+  - macOS：`~/Library/Application Support/md2word`
+- **公式转换样式表**：LaTeX 公式通过 SaxonJS 执行预编译的 `md2word-api/MML2OMML.sef.json` 转换为 Word 公式。如修改了 `MML2OMML.XSL`，请执行 `npm run build:xsl` 重新生成。
+- **应用图标**：使用 `public/logo512.png`，替换该文件后重新打包即可。
+
 ## 🚀 快速开始
 
 ### 📦 安装依赖
@@ -85,8 +168,8 @@ cd ..
 
 ### ⚙️ 配置服务
 
-#### 1. 配置OSS服务（图片存储）
-本项目使用阿里云OSS存储图片。您需要创建自己的OSS配置文件：
+#### 1. 配置OSS服务（图片存储，可选）
+未配置 OSS 时，图片默认保存在 `md2word-api/uploads` 本地目录。如需使用阿里云OSS存储图片，请创建自己的OSS配置文件：
 
 1. 复制`src/services/ossConfig.js.example`为`src/services/ossConfig.js`
 2. 在`ossConfig.js`中填入您的阿里云OSS配置信息

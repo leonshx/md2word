@@ -8,7 +8,7 @@ import axios from 'axios';
 export const downloadImage = async (imageUrl) => {
   try {
     // 处理相对路径
-    const url = imageUrl.startsWith('http') ? imageUrl : `https:${imageUrl}`;
+    const url = imageUrl.startsWith('//') ? `https:${imageUrl}` : imageUrl;
     
     // 处理OSS图片URL的CORS问题
     let fetchUrl = url;
@@ -130,8 +130,8 @@ export const dataUriToUint8Array = (dataUri) => {
 export const isImageUrl = (url) => {
   if (!url || typeof url !== 'string') return false;
   
-  // 检查是否是OSS链接
-  if (url.includes('aliyuncs.com')) {
+  // 检查是否是OSS链接或本地图片
+  if (url.includes('aliyuncs.com') || url.startsWith('/uploads/')) {
     return true;
   }
   
@@ -182,3 +182,16 @@ export const isWordSupportedImageFormat = (file) => {
 export const getWordSupportedImageFormats = () => {
   return 'JPG, JPEG, PNG, GIF, BMP, TIFF, WEBP';
 }; 
+
+/**
+ * 将图片URL转换为Markdown图片语法
+ * @param {string} url - 图片URL
+ * @returns {string} Markdown图片语法
+ */
+export const imageUrlToMarkdown = (url) => {
+  if (!url) return '';
+  const fileName = url.split('/').pop().split('?')[0];
+  // 自动生成的文件名（时间戳/哈希）使用"图片"作为描述
+  const description = !fileName || /^(\d+-[a-z0-9]+|[0-9a-f]{16})\.[a-zA-Z0-9]+$/.test(fileName) ? '图片' : fileName;
+  return `![${description}](${url})`;
+};

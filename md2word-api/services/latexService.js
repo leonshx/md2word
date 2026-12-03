@@ -5,6 +5,7 @@
  */
 
 const mjAPI = require("mathjax-node");
+const SaxonJS = require('saxon-js');
 const fs = require('fs');
 const path = require('path');
 const { exec } = require('child_process');
@@ -17,6 +18,8 @@ class LatexConversionService {
     this.isInitialized = false;
     this.conversionCache = new Map();
     this.xslPath = path.join(__dirname, '..', 'MML2OMML.XSL');
+    this.sefPath = path.join(__dirname, '..', 'MML2OMML.sef.json');
+    this.sefStylesheet = null;
     this.stats = {
       totalConversions: 0,
       successfulConversions: 0,
@@ -199,6 +202,9 @@ class LatexConversionService {
    * @returns {Promise<string>} OMML 字符串
    */
   async convertMathMLToOmmlWithMicrosoftXSL(mathml) {
+    if (fs.existsSync(this.sefPath)) {
+      return this.convertMathMLToOmmlWithSaxon(mathml);
+    }
     try {
       console.log('[LaTeX Service] 使用微软官方 XSL 转换 MathML 到 OMML');
       
@@ -239,6 +245,27 @@ ${mathml}`;
       console.error('[LaTeX Service] 微软 XSL 转换失败:', error.message);
       throw error;
     }
+  }
+
+  /**
+   * 使用 SaxonJS（纯 JS，跨平台，无需 xsltproc）执行预编译的微软官方 XSL
+   * @param {string} mathml - MathML 字符串
+   * @returns {string} OMML 字符串
+   */
+  convertMathMLToOmmlWithSaxon(mathml) {
+    if (!this.sefStylesheet) {
+      this.sefStylesheet = JSON.parse(fs.readFileSync(this.sefPath, 'utf8'));
+    }
+    const result = SaxonJS.transform({
+      stylesheetInternal: this.sefStylesheet,
+      sourceText: mathml,
+      destination: 'serialized'
+    }, 'sync');
+    const omml = result.principalResult;
+    if (!omml || !omml.includes('<m:oMath')) {
+      throw new Error('转换结果不是有效的 OMML 格式');
+    }
+    return omml;
   }
 
   /**

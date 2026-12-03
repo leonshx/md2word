@@ -36,6 +36,28 @@ export const uploadImage = async (file) => {
 };
 
 /**
+ * 导入Markdown文档及其配图
+ * @param {Array<{file: File, path: string}>} entries - Markdown文件与配图文件（path为相对路径）
+ * @returns {Promise<{markdown: string, fileName: string, stats: object}>} 图片链接已本地化的Markdown
+ */
+export const importMarkdownFiles = async (entries) => {
+  const formData = new FormData();
+  entries.forEach(({ file }) => formData.append('files', file));
+  formData.append('paths', JSON.stringify(entries.map(({ path }) => path)));
+
+  const response = await fetch(`${API_BASE_URL}/api/import-markdown`, {
+    method: 'POST',
+    body: formData,
+  });
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.error || '导入失败');
+  }
+  return response.json();
+};
+
+/**
  * 检查API服务是否可用
  * @returns {Promise<boolean>} 服务是否可用
  */

@@ -4,11 +4,11 @@ import { markdown } from '@codemirror/lang-markdown';
 import styled from 'styled-components';
 import { useDocument } from '../../contexts/DocumentContext/DocumentContext';
 import { EditorView } from '@codemirror/view';
-import { Button, Tooltip, message, Modal } from 'antd';
-import { ReloadOutlined, PictureOutlined, InfoCircleOutlined, CloseOutlined } from '@ant-design/icons';
-import { uploadImageFromClipboard, uploadImageFromLocal, imageUrlToMarkdown } from '../../services/ossService';
-import { getWordSupportedImageFormats } from '../../utils/imageUtils';
+import { Button, Tooltip, message, Modal, Dropdown } from 'antd';
+import { ReloadOutlined, PictureOutlined, InfoCircleOutlined, CloseOutlined, FileMarkdownOutlined, FolderOpenOutlined, FileAddOutlined } from '@ant-design/icons';
+import { getWordSupportedImageFormats, imageUrlToMarkdown } from '../../utils/imageUtils';
 import { uploadImage } from '../../services/apiService';
+import { isDesktopApp, isMarkdownFile, openMarkdownWithDialog, onDesktopMarkdownImported, importMarkdownFromFiles } from '../../services/markdownImportService';
 
 const EditorContainer = styled.div`
   flex: 1;
@@ -42,6 +42,8 @@ const EditorContent = styled.div`
   flex: 1;
   overflow: auto;
   position: relative;
+  outline: ${props => (props.$dragOver ? '2px dashed #1890ff' : 'none')};
+  outline-offset: -4px;
   
   .cm-editor {
     height: 100%;
@@ -192,13 +194,14 @@ const placeholderText = `# 欢迎使用 MD2Word 排版助手
 - **图片功能**：
   - 直接粘贴剪贴板中的图片
   - 编辑器左上角选择"插入本地图片"
+  - 点击编辑器右上角「导入MD」或直接拖入.md文件，自动读取文档中的配图
   - 支持图片导出到Word文档
 - **LaTeX数学公式**：
   - 行内公式：$E = mc^2$ （用单个$符号包围）
   - 块级公式：$$\\int_{0}^{1} x dx = \\frac{1}{2}$$ （用双$$符号包围）
   - 导出时自动转换**为Word可编辑格式**
 
-祝您使用愉快！如有任何问题，请点击「帮助反馈」联系作者。
+祝您使用愉快！
 `;
 
 const MarkdownEditor = () => {
@@ -206,7 +209,15 @@ const MarkdownEditor = () => {
   const isInitialized = useRef(false);
   const editorRef = useRef(null);
   const fileInputRef = useRef(null);
+  const mdFileInputRef = useRef(null);
+  const mdFolderInputRef = useRef(null);
+  const contentRef = useRef(content);
+  contentRef.current = content;
   const [confirmModalVisible, setConfirmModalVisible] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [pendingImport, setPendingImport] = useState(null);
+  const [importReport, setImportReport] = useState(null);
+  const [dragOver, setDragOver] = useState(false);
   
   // 段落提醒相关状态
   const [showParagraphWarning, setShowParagraphWarning] = useState(false);
@@ -330,6 +341,83 @@ const MarkdownEditor = () => {
     setConfirmModalVisible(false);
   };
   
+  // 应用导入的Markdown内容并提示配图读取情况
+  const applyImport = useCallback((result) => {
+    updateMarkdown(result.markdown);
+    setShowParagraphWarning(false);
+    setWarningDismissed(false);
+    const { stats } = result;
+    if (stats.missing.length || stats.remoteFailed.length || stats.unsupported.length) {
+      setImportReport(result);
+    } else {
+      message.success(stats.imported > 0
+        ? `已导入「${result.fileName}」，自动读取配图 ${stats.imported} 张`
+        : `已导入「${result.fileName}」`);
+    }
+  }, [updateMarkdown]);
+
+  // 导入结果：编辑器已有内容时先确认是否覆盖
+  const handleImportResult = useCallback((result) => {
+    if (!result) return;
+    const current = contentRef.current;
+    if (current && current.trim() && current !== placeholderText) {
+      setPendingImport(result);
+    } else {
+      applyImport(result);
+    }
+  }, [applyImport]);
+
+  const runImport = useCallback(async (task) => {
+    setImporting(true);
+    const hideLoading = message.loading('正在导入Markdown文档并读取配图...', 0);
+    try {
+      handleImportResult(await task());
+    } catch (error) {
+      console.error('导入Markdown失败:', error);
+      message.error('导入失败：' + (error.message || '请重试'));
+    } finally {
+      hideLoading();
+      setImporting(false);
+    }
+  }, [handleImportResult]);
+
+  // 桌面版菜单「文件 → 打开 Markdown」
+  const importResultHandlerRef = useRef(handleImportResult);
+  importResultHandlerRef.current = handleImportResult;
+  useEffect(() => onDesktopMarkdownImported(result => importResultHandlerRef.current(result)), []);
+
+  const handleOpenMarkdown = () => {
+    if (isDesktopApp()) {
+      runImport(openMarkdownWithDialog);
+    } else {
+      mdFileInputRef.current?.click();
+    }
+  };
+
+  const handleMarkdownFilesChange = (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length) runImport(() => importMarkdownFromFiles(files));
+  };
+
+  // 拖拽Markdown文件（可连同配图一起拖入）到编辑器
+  const hasDraggedFiles = (e) => Array.from(e.dataTransfer?.types || []).includes('Files');
+
+  const handleDragOver = (e) => {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    setDragOver(true);
+  };
+
+  const handleDrop = (e) => {
+    setDragOver(false);
+    const files = Array.from(e.dataTransfer?.files || []);
+    if (!files.some(isMarkdownFile)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    runImport(() => importMarkdownFromFiles(files));
+  };
+
   // 处理粘贴事件
   const handlePaste = async (e) => {
     try {
@@ -457,6 +545,40 @@ const MarkdownEditor = () => {
       <EditorHeader>
         <EditorTitle>Markdown 编辑器</EditorTitle>
         <div>
+          {isDesktopApp() ? (
+            <Tooltip title="打开本地Markdown文档，自动读取文档中引用的配图（也可直接拖入编辑器）">
+              <Button
+                type="text"
+                icon={<FileMarkdownOutlined />}
+                onClick={handleOpenMarkdown}
+                loading={importing}
+                style={{ marginRight: 8 }}
+                size="small"
+              >
+                导入MD
+              </Button>
+            </Tooltip>
+          ) : (
+            <Dropdown
+              menu={{
+                items: [
+                  { key: 'files', icon: <FileAddOutlined />, label: '选择MD文档及配图文件', onClick: handleOpenMarkdown },
+                  { key: 'folder', icon: <FolderOpenOutlined />, label: '选择MD文档所在文件夹', onClick: () => mdFolderInputRef.current?.click() }
+                ]
+              }}
+              placement="bottomRight"
+            >
+              <Button
+                type="text"
+                icon={<FileMarkdownOutlined />}
+                loading={importing}
+                style={{ marginRight: 8 }}
+                size="small"
+              >
+                导入MD
+              </Button>
+            </Dropdown>
+          )}
           <Tooltip title="插入本地图片">
             <Button 
               type="text" 
@@ -494,7 +616,12 @@ const MarkdownEditor = () => {
         </div>
       )}
       
-      <EditorContent>
+      <EditorContent
+        $dragOver={dragOver}
+        onDragOverCapture={handleDragOver}
+        onDragLeave={() => setDragOver(false)}
+        onDropCapture={handleDrop}
+      >
         <CodeMirror
           value={content}
           height="100%"
@@ -515,6 +642,20 @@ const MarkdownEditor = () => {
           accept="image/jpeg,image/jpg,image/png,image/gif,image/bmp,image/tiff,image/webp"
           onChange={handleFileChange}
         />
+        <HiddenFileInput
+          type="file"
+          ref={mdFileInputRef}
+          multiple
+          accept=".md,.markdown,.mdown,.mkd,.txt,image/*"
+          onChange={handleMarkdownFilesChange}
+        />
+        <HiddenFileInput
+          type="file"
+          ref={mdFolderInputRef}
+          webkitdirectory=""
+          directory=""
+          onChange={handleMarkdownFilesChange}
+        />
       </EditorContent>
       
       {/* 自定义确认对话框 */}
@@ -528,6 +669,46 @@ const MarkdownEditor = () => {
         centered
       >
         <p>确定要恢复默认文案吗？当前内容将被替换。</p>
+      </Modal>
+
+      <Modal
+        title="导入Markdown文档"
+        open={Boolean(pendingImport)}
+        onOk={() => { applyImport(pendingImport); setPendingImport(null); }}
+        onCancel={() => setPendingImport(null)}
+        okText="替换"
+        cancelText="取消"
+        centered
+      >
+        <p>确定导入「{pendingImport?.fileName}」吗？编辑器当前内容将被替换。</p>
+      </Modal>
+
+      <Modal
+        title={`已导入「${importReport?.fileName || ''}」`}
+        open={Boolean(importReport)}
+        onOk={() => setImportReport(null)}
+        onCancel={() => setImportReport(null)}
+        cancelButtonProps={{ style: { display: 'none' } }}
+        okText="知道了"
+        centered
+      >
+        {importReport && (
+          <div style={{ maxHeight: 360, overflow: 'auto' }}>
+            <p>已自动读取配图 {importReport.stats.imported} 张。</p>
+            {[
+              ['以下图片未找到，请确认图片与MD文档的相对位置（网页版需同时选择配图或选择整个文件夹）：', importReport.stats.missing],
+              ['以下网络图片下载失败，将保留原链接：', importReport.stats.remoteFailed],
+              ['以下为SVG图片，可预览但无法导出到Word：', importReport.stats.unsupported]
+            ].filter(([, list]) => list.length > 0).map(([title, list]) => (
+              <div key={title}>
+                <p style={{ marginBottom: 4 }}>{title}</p>
+                <ul style={{ paddingLeft: 20, wordBreak: 'break-all', color: '#d46b08' }}>
+                  {list.map(item => <li key={item}>{item}</li>)}
+                </ul>
+              </div>
+            ))}
+          </div>
+        )}
       </Modal>
     </EditorContainer>
   );

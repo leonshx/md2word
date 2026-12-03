@@ -202,7 +202,12 @@ export const downloadImageAsBase64 = async (url) => {
       binary += String.fromCharCode(arrayBufferView[i]);
     }
     const base64 = btoa(binary);
-    const dataUrl = `data:${contentType};base64,${base64}`;
+    let dataUrl = `data:${contentType};base64,${base64}`;
+
+    // Word 文档只能嵌入 PNG/JPG/GIF/BMP，其它格式（如 WEBP、TIFF）转为 PNG
+    if (!getDocxImageType(dataUrl)) {
+      dataUrl = await convertToPng(dataUrl);
+    }
     
     // 获取图片尺寸
     const dimensions = await getImageDimensions(dataUrl);
@@ -219,6 +224,34 @@ export const downloadImageAsBase64 = async (url) => {
     return null;
   }
 };
+
+/**
+ * 根据 data URL 获取 docx 支持的图片类型
+ * @param {string} dataUrl - 图片data URL
+ * @returns {string|null} 'png' | 'jpg' | 'gif' | 'bmp'，不支持时返回 null
+ */
+const getDocxImageType = (dataUrl) => {
+  const mime = (dataUrl.match(/^data:([^;,]+)/) || [])[1] || '';
+  return { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/gif': 'gif', 'image/bmp': 'bmp' }[mime.toLowerCase()] || null;
+};
+
+/**
+ * 将图片转换为 PNG
+ * @param {string} dataUrl - 图片data URL
+ * @returns {Promise<string>} PNG data URL
+ */
+const convertToPng = (dataUrl) => new Promise((resolve, reject) => {
+  const img = new Image();
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    canvas.getContext('2d').drawImage(img, 0, 0);
+    resolve(canvas.toDataURL('image/png'));
+  };
+  img.onerror = () => reject(new Error('图片格式转换失败'));
+  img.src = dataUrl;
+});
 
 /**
  * 获取图片尺寸
@@ -269,6 +302,7 @@ export const createImageElement = (token) => {
     return new Paragraph({
       children: [
         new ImageRun({
+          type: getDocxImageType(token.dataUrl) || 'png',
           data: imageData,
           transformation: {
             width: widthInPoints,
