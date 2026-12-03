@@ -215,7 +215,8 @@ const protectOmmlContent = (xmlString) => {
     ommlMatches.forEach((ommlContent, index) => {
       const protectionKey = `__OMML_PROTECTED_${protectionCounter++}__`;
       ommlProtectionMap.set(protectionKey, ommlContent);
-      protectedXmlString = protectedXmlString.replace(ommlContent, protectionKey);
+      // 用 w:r 包裹保护键：解析器不保留混合内容顺序，裸文本会被挪到段落内所有 w:r 之后
+      protectedXmlString = protectedXmlString.replace(ommlContent, `<w:r><w:t>${protectionKey}</w:t></w:r>`);
       console.log(`[XML Post-Processor] 保护OMML ${index + 1}: ${protectionKey} (长度: ${ommlContent.length})`);
     });
   } else {
@@ -248,7 +249,10 @@ const restoreOmmlContent = (xmlString, protectionMap) => {
     protectionMap.forEach((ommlContent, protectionKey) => {
       const beforeLength = restoredXml.length;
       if (restoredXml.includes(protectionKey)) {
-        restoredXml = restoredXml.replace(protectionKey, ommlContent);
+        const wrappedKey = new RegExp(`<w:r>\\s*<w:t[^>]*>${protectionKey}</w:t>\\s*</w:r>`);
+        restoredXml = wrappedKey.test(restoredXml)
+          ? restoredXml.replace(wrappedKey, () => ommlContent)
+          : restoredXml.replace(protectionKey, () => ommlContent);
         const afterLength = restoredXml.length;
         console.log(`[XML Post-Processor] ✅ 恢复OMML: ${protectionKey} → OMML内容 (XML长度: ${beforeLength} → ${afterLength})`);
       } else {

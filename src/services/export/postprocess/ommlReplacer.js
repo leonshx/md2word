@@ -665,6 +665,25 @@ const replaceSinglePlaceholder = (xmlString, placeholderInfo, ommlResult) => {
   }
 };
 
+const escapeRegExp = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * 把占位符所在的 w:r 拆成「前文本 run + 公式 + 后文本 run」。
+ * 公式必须是 w:r 的兄弟节点，放在 w:t 内部时 Word 不显示
+ * @returns {string|null} 替换后的XML，未找到占位符所在 run 时返回 null
+ */
+const replaceInRun = (xmlString, placeholder, cleanOmml) => {
+  const runRegex = new RegExp(
+    `<w:r(?:\\s[^>]*)?>((?:(?!</w:r>)[\\s\\S])*?)<w:t(?:\\s[^>]*)?>((?:(?!</w:t>)[\\s\\S])*?)${escapeRegExp(placeholder)}((?:(?!</w:t>)[\\s\\S])*?)</w:t>(?:(?!</w:r>)[\\s\\S])*?</w:r>`
+  );
+  if (!runRegex.test(xmlString)) return null;
+  return xmlString.replace(runRegex, (match, beforeT, beforeText, afterText) => {
+    const rPr = (beforeT.match(/<w:rPr>[\s\S]*?<\/w:rPr>/) || [''])[0];
+    const run = (text) => `<w:r>${rPr}<w:t xml:space="preserve">${text}</w:t></w:r>`;
+    return `${beforeText ? run(beforeText) : ''}${cleanOmml}${afterText ? run(afterText) : ''}`;
+  });
+};
+
 /**
  * 在表格内替换占位符
  * @param {string} xmlString - XML字符串
@@ -677,6 +696,12 @@ const replaceInTable = (xmlString, placeholder, cleanOmml, formulaId) => {
   console.log(`[OMML Replacer] 🔧 处理表格内公式: ${formulaId}`);
   console.log(`[OMML Replacer] 🔍 查找占位符: ${placeholder}`);
   console.log(`[OMML Replacer] 🔍 XML中是否包含该占位符: ${xmlString.includes(placeholder)}`);
+
+  const runReplaced = replaceInRun(xmlString, placeholder, cleanOmml);
+  if (runReplaced !== null) {
+    console.log(`[OMML Replacer] ✅ 表格内公式替换成功: ${formulaId}`);
+    return runReplaced;
+  }
 
   // 尝试替换实际找到的占位符格式
   const beforeReplace = xmlString.length;
@@ -755,6 +780,9 @@ const replaceInParagraph = (xmlString, placeholder, cleanOmml, ommlResult) => {
  */
 const replaceInlineFormula = (xmlString, placeholder, cleanOmml) => {
   console.log(`[OMML Replacer] 🔄 处理行内公式，确保正确的XML结构`);
+
+  const runReplaced = replaceInRun(xmlString, placeholder, cleanOmml);
+  if (runReplaced !== null) return runReplaced;
 
   // 查找包含占位符的w:t标签
   const wTextRegex = new RegExp(`(<w:t[^>]*>)(.*?)${placeholder.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(.*?)(<\/w:t>)`, 'g');
