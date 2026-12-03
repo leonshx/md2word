@@ -738,7 +738,7 @@ const replaceInParagraph = (xmlString, placeholder, cleanOmml, ommlResult) => {
       return replaceInlineFormula(xmlString, placeholder, cleanOmml);
     } else {
       // 🔄 独立公式：替换整个段落
-      return replaceBlockFormula(xmlString, paragraphRegex, cleanOmml, ommlResult.id);
+      return replaceBlockFormula(xmlString, paragraphRegex, cleanOmml, ommlResult.id, ommlResult.isDisplayMode);
     }
   }
 
@@ -806,9 +806,12 @@ const replaceInlineFormula = (xmlString, placeholder, cleanOmml) => {
  * @param {string} formulaId - 公式ID
  * @returns {string} 替换后的XML字符串
  */
-const replaceBlockFormula = (xmlString, paragraphRegex, cleanOmml, formulaId) => {
+const replaceBlockFormula = (xmlString, paragraphRegex, cleanOmml, formulaId, isDisplayMode) => {
   console.log(`[OMML Replacer] 🔄 处理独立公式，替换整个段落`);
-  const replacementParagraph = `<w:p>${cleanOmml}</w:p>`;
+  // 块级公式使用 oMathPara 包裹，Word 才会按显示模式排版（如求和上下限位于符号正下方/正上方）
+  const replacementParagraph = isDisplayMode
+    ? `<w:p><m:oMathPara><m:oMathParaPr><m:jc m:val="center"/></m:oMathParaPr>${cleanOmml}</m:oMathPara></w:p>`
+    : `<w:p>${cleanOmml}</w:p>`;
 
   const beforeLength = xmlString.length;
   const result = xmlString.replace(paragraphRegex, replacementParagraph);

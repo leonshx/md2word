@@ -80,7 +80,7 @@ md2word是一款功能强大的**Markdown转Word排版助手**，采用模块化
 
 ### 新增功能：导入 Markdown 文档，自动读取配图
 - 点击编辑器右上角「**导入MD**」按钮（或菜单「文件 → 打开 Markdown…」/ `Ctrl+O`），选择本地 `.md` 文档
-- 也可以直接把 `.md` 文件**拖入编辑器**，或在命令行/「打开方式」中用 MD2Word 打开 `.md` 文件
+- 也可以直接把 `.md` 文件**拖入编辑器**，或在命令行/「打开方式」中用 md2word 打开 `.md` 文件
 - 自动读取文档中引用的配图并保存到本地，预览和导出 Word 时均可正常显示，支持：
   - 相对路径 / 绝对路径 / `file://` 链接（含中文、空格、URL 编码的文件名）
   - `![](图片)`、`<img src="...">`（Typora 缩放图片）、引用式 `![][id]`、Obsidian `![[图片.png]]`
@@ -118,9 +118,9 @@ npm install        # 项目 .npmrc 已启用 legacy-peer-deps，无需额外参�
 #### 3. 打包
 | 命令 | 产物（位于 `dist/` 目录） | 说明 |
 |------|------|------|
-| `npm run dist:linux` | `MD2Word-<版本>.AppImage` | Linux 单文件可执行程序 |
-| `npm run dist:win` | `MD2Word Setup <版本>.exe`、`MD2Word <版本>.exe` | Windows 安装包、免安装便携版 |
-| `npm run dist:mac` | `MD2Word-<版本>.dmg`（Apple 芯片为 `MD2Word-<版本>-arm64.dmg`） | macOS 安装镜像 |
+| `npm run dist:linux` | `md2word-<版本>.AppImage` | Linux 单文件可执行程序 |
+| `npm run dist:win` | `md2word Setup <版本>.exe`、`md2word <版本>.exe` | Windows 安装包、免安装便携版 |
+| `npm run dist:mac` | `md2word-<版本>.dmg`（Apple 芯片为 `md2word-<版本>-arm64.dmg`） | macOS 安装镜像 |
 | `npm run dist` | 当前系统对应的安装包 | — |
 
 每个打包命令都会先执行 `npm run build` 构建前端，再由 electron-builder 打包。`dist/<平台>-unpacked/` 为未压缩的应用目录，可直接运行用于测试。版本号取自 `package.json` 的 `version` 字段，打包配置位于 `package.json` 的 `build` 字段。
@@ -128,12 +128,12 @@ npm install        # 项目 .npmrc 已启用 legacy-peer-deps，无需额外参�
 #### 4. 运行安装包
 - **Linux**：
   ```bash
-  chmod +x MD2Word-*.AppImage
-  ./MD2Word-*.AppImage              # 也可附带文件路径直接打开：./MD2Word-*.AppImage 文档.md
+  chmod +x md2word-*.AppImage
+  ./md2word-*.AppImage              # 也可附带文件路径直接打开：./md2word-*.AppImage 文档.md
   ```
   如提示缺少 FUSE，请安装 `libfuse2`（Ubuntu：`sudo apt install libfuse2`），或使用 `--appimage-extract-and-run` 参数运行。
 - **Windows**：运行安装包按向导安装（可选择安装目录），或直接双击便携版运行。首次运行如出现 SmartScreen 提示，点击「更多信息 → 仍要运行」。
-- **macOS**：打开 dmg 将 MD2Word 拖入「应用程序」。安装包未签名，首次打开需右键点击应用选择「打开」。
+- **macOS**：打开 dmg 将 md2word 拖入「应用程序」。安装包未签名，首次打开需右键点击应用选择「打开」。
 
 #### 5. 开发调试（不打包）
 ```bash

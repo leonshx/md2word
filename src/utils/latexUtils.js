@@ -38,6 +38,11 @@ export const extractLatexFormulas = (text) => {
   const formulas = [];
   let formulaId = 0;
 
+  // 代码块与行内代码中的 $ 不是公式
+  const codeRanges = [...text.matchAll(/^ {0,3}(?:```|~~~)[^\n]*\n[\s\S]*?^ {0,3}(?:```|~~~)[^\n]*$|`[^`\n]+`/gm)]
+    .map(m => [m.index, m.index + m[0].length]);
+  const inCode = (index) => codeRanges.some(([start, end]) => index >= start && index < end);
+  
   // 重置正则表达式的 lastIndex
   LATEX_PATTERNS.COMBINED.lastIndex = 0;
   
@@ -46,6 +51,11 @@ export const extractLatexFormulas = (text) => {
     const fullMatch = match[0];
     const startIndex = match.index;
     const endIndex = startIndex + fullMatch.length;
+    if (inCode(startIndex)) {
+      // 跳过代码中的匹配，从下一个字符继续查找
+      LATEX_PATTERNS.COMBINED.lastIndex = startIndex + 1;
+      continue;
+    }
     
     // 判断公式类型
     const isBlockFormula = fullMatch.startsWith('$$');
@@ -157,27 +167,15 @@ export const validateLatexSyntax = (latex) => {
     return false;
   }
   
-  // 基础检查：不能只包含空白字符
-  if (!LATEX_PATTERNS.VALIDATION.test(latex)) {
-    return false;
+  // 检查花括号匹配（忽略转义的 \{ \}；圆括号/方括号不检查，区间写法如 [0,1) 是合法的）
+  let depth = 0;
+  for (const ch of latex.replace(/\\./g, '')) {
+    if (ch === '{') depth++;
+    if (ch === '}' && --depth < 0) break;
   }
-  
-  // 检查括号匹配
-  const brackets = [
-    ['{', '}'],
-    ['\\(', '\\)'], 
-    ['\\[', '\\]'],
-    ['(', ')']
-  ];
-  
-  for (const [open, close] of brackets) {
-    const openCount = (latex.match(new RegExp(escapeRegExp(open), 'g')) || []).length;
-    const closeCount = (latex.match(new RegExp(escapeRegExp(close), 'g')) || []).length;
-    
-    if (openCount !== closeCount) {
-      console.warn('[LaTeX Utils] 括号不匹配', { open, close, openCount, closeCount, latex: latex.substring(0, 30) });
-      return false;
-    }
+  if (depth !== 0) {
+    console.warn('[LaTeX Utils] 花括号不匹配', { latex: latex.substring(0, 30) });
+    return false;
   }
   
   return true;
@@ -443,3 +441,47 @@ export const LATEX_TEST_CASES = {
     '$$\\begin{cases} x = 1 \\\\ y = 2 \\end{cases}$$'
   ]
 };
+
+const LATEX_TOKEN_PREFIX = 'MDWLATEXTOKEN';
+const LATEX_TOKEN_RE = new RegExp(`(<p>)?${LATEX_TOKEN_PREFIX}(\\d+)X(<\\/p>)?`, 'g');
+
+/**
+ * 在 Markdown 解析前将公式替换为占位符，避免 Markdown 解析破坏公式
+ * （如 \\ 、\{ 、\| 被当作转义字符，_ 、* 被解析为强调，换行被转为 <br>）
+ * 代码块与行内代码中的 $ 不作处理
+ * @param {string} markdown - Markdown 原文
+ * @returns {{text: string, formulas: Array<{latex: string, display: boolean}>}}
+ */
+export const protectLatexFormulas = (markdown) => {
+  const formulas = [];
+  const toToken = (latex, display) => {
+    formulas.push({ latex: latex.trim(), display });
+    return `${LATEX_TOKEN_PREFIX}${formulas.length - 1}X`;
+  };
+  // 按代码块/行内代码切分，奇数段为代码
+  const parts = (markdown || '').split(/(^ {0,3}(?:```|~~~)[^\n]*\n[\s\S]*?^ {0,3}(?:```|~~~)[^\n]*$|`[^`\n]+`)/m);
+  const text = parts.map((part, i) => (i % 2 === 1 ? part : part
+    .replace(/(?<!\\)\$\$([\s\S]+?)(?<!\\)\$\$/g, (m, latex) => toToken(latex, true))
+    .replace(/(?<![\\$])\$(?!\$)([^$\n]*?[^$\s\\][^$\n]*?)(?<!\\)\$(?!\$)/g, (m, latex) => toToken(latex, false))
+  )).join('');
+  return { text, formulas };
+};
+
+/**
+ * 将 HTML 中的公式占位符替换为渲染结果
+ * @param {string} html - Markdown 解析后的 HTML
+ * @param {Array} formulas - protectLatexFormulas 返回的公式列表
+ * @param {Function} render - (latex, display, standalone) => html
+ * @returns {string}
+ */
+export const restoreLatexFormulas = (html, formulas, render) => html.replace(
+  LATEX_TOKEN_RE,
+  (m, open, index, close) => {
+    const formula = formulas[Number(index)];
+    if (!formula) return m;
+    // 独占一个段落的块级公式直接替换整个段落
+    const standalone = Boolean(open && close && formula.display);
+    const rendered = render(formula.latex, formula.display, standalone);
+    return standalone ? rendered : `${open || ''}${rendered}${close || ''}`;
+  }
+);

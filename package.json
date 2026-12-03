@@ -80,7 +80,7 @@
   "build": {
     "extends": null,
     "appId": "top.chennl.md2word",
-    "productName": "MD2Word",
+    "productName": "md2word",
     "directories": {
       "output": "dist",
       "buildResources": "electron/resources"

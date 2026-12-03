@@ -207,7 +207,8 @@ const protectOmmlContent = (xmlString) => {
   let protectionCounter = 0;
   
   // 查找并保护所有OMML内容
-  const ommlMatches = xmlString.match(/<m:oMath[^>]*>.*?<\/m:oMath>/gs) || [];
+  // 块级公式的 oMathPara 整体保护，避免 <m:oMath 前缀误匹配 <m:oMathPara> 导致标签不闭合
+  const ommlMatches = xmlString.match(/<m:oMathPara[\s>].*?<\/m:oMathPara>|<m:oMath[\s>].*?<\/m:oMath>/gs) || [];
   console.log(`[XML Post-Processor] 在已替换OMML的XML中找到 ${ommlMatches.length} 个OMML需要保护`);
   
   if (ommlMatches.length > 0) {

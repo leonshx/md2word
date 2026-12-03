@@ -12,6 +12,64 @@ const { exec } = require('child_process');
 const util = require('util');
 const execAsync = util.promisify(exec);
 
+const MATHML_NS = 'http://www.w3.org/1998/Math/MathML';
+const OPEN_FENCES = ['', '(', '[', '{', '|', '‖', '⟨', '〈', '⌊', '⌈'];
+const CLOSE_FENCES = ['', ')', ']', '}', '|', '‖', '⟩', '〉', '⌋', '⌉'];
+
+/**
+ * 将公式编号 \tag{n} 转为普通文本 (n)
+ * MathJax 会把带编号的公式输出为 mlabeledtr 表格，转换到 Word 后公式被包进单行矩阵且编号丢失
+ */
+const replaceTags = (latex) => latex.replace(/\\tag(\*?)\s*\{([^{}]*)\}/g,
+  (match, star, tag) => `\\qquad\\text{${star ? tag : `(${tag})`}}`);
+
+/**
+ * 将 <mspace width="…em"/> 转为等宽的 Unicode 空格文本（微软 XSL 会忽略 mspace，导致 \quad 等间距丢失）
+ */
+const mspaceToText = (doc, node) => {
+  const width = parseFloat(node.getAttribute('width') || '0');
+  const text = width >= 0.75 ? '\u2003'.repeat(Math.round(width)) : width >= 0.15 ? '\u2009' : '';
+  if (!text) return;
+  const mtext = doc.createElementNS(MATHML_NS, 'mtext');
+  mtext.appendChild(doc.createTextNode(text));
+  node.parentNode.replaceChild(mtext, node);
+};
+
+/**
+ * 规范化 MathJax 输出的 MathML，使微软 XSL 能正确转换：
+ * 1. <mrow><mo>(</mo>…<mo>)</mo></mrow>（\left…\right、矩阵括号等）转为 <mfenced>，
+ *    微软 XSL 只会把 mfenced 转为可伸缩的 Word 定界符，否则括号会变成普通字符，无法包住矩阵
+ * 2. <mspace> 转为空格文本
+ * @param {Document} doc - MathML 文档
+ * @returns {Document}
+ */
+const normalizeMathML = (doc) => {
+  const visit = (node) => {
+    const children = Array.from({ length: node.childNodes.length }, (_, i) => node.childNodes[i]).filter(n => n.nodeType === 1);
+    children.forEach(visit);
+    if (node.localName === 'mspace') {
+      mspaceToText(doc, node);
+      return;
+    }
+    if (node.localName !== 'mrow' || children.length < 2) return;
+    const [first, last] = [children[0], children[children.length - 1]];
+    if (first.localName !== 'mo' || last.localName !== 'mo') return;
+    const open = first.textContent.trim();
+    const close = last.textContent.trim();
+    if (!OPEN_FENCES.includes(open) || !CLOSE_FENCES.includes(close) || (!open && !close)) return;
+    const fenced = doc.createElementNS(MATHML_NS, 'mfenced');
+    fenced.setAttribute('open', open);
+    fenced.setAttribute('close', close);
+    fenced.setAttribute('separators', '');
+    const inner = doc.createElementNS(MATHML_NS, 'mrow');
+    children.slice(1, -1).forEach(child => inner.appendChild(child));
+    fenced.appendChild(inner);
+    node.parentNode.replaceChild(fenced, node);
+  };
+  visit(doc.documentElement);
+  return doc;
+};
+
 // LaTeX 转换服务类
 class LatexConversionService {
   constructor() {
@@ -106,7 +164,7 @@ class LatexConversionService {
 
     try {
       // 1. LaTeX → MathML 转换
-      const mathmlResult = await this.convertLatexToMathml(latex, isDisplayMode);
+      const mathmlResult = await this.convertLatexToMathml(replaceTags(latex), isDisplayMode);
       if (!mathmlResult.success) {
         throw new Error(`MathML 转换失败: ${mathmlResult.error}`);
       }
@@ -258,7 +316,7 @@ ${mathml}`;
     }
     const result = SaxonJS.transform({
       stylesheetInternal: this.sefStylesheet,
-      sourceText: mathml,
+      sourceNode: normalizeMathML(SaxonJS.XPath.evaluate('parse-xml($xml)', null, { params: { xml: mathml } })),
       destination: 'serialized'
     }, 'sync');
     const omml = result.principalResult;

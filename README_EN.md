@@ -80,7 +80,7 @@ The desktop edition is built on Electron. It packages the frontend together with
 
 ### New Feature: Import Markdown Documents with Automatic Image Loading
 - Click the **"导入MD" (Import MD)** button at the top right of the editor (or use the menu "文件 → 打开 Markdown…" / `Ctrl+O`) and choose a local `.md` document
-- You can also **drag a `.md` file into the editor**, or open a `.md` file with MD2Word from the command line / "Open with"
+- You can also **drag a `.md` file into the editor**, or open a `.md` file with md2word from the command line / "Open with"
 - Images referenced in the document are loaded and saved locally automatically, so they display correctly in both the preview and the exported Word document. Supported:
   - Relative paths / absolute paths / `file://` links (including file names with Chinese characters, spaces or URL encoding)
   - `![](image)`, `<img src="...">` (Typora resized images), reference-style `![][id]`, Obsidian `![[image.png]]`
@@ -118,9 +118,9 @@ npm install        # legacy-peer-deps is already enabled in the project's .npmrc
 #### 3. Build Packages
 | Command | Output (in `dist/`) | Description |
 |------|------|------|
-| `npm run dist:linux` | `MD2Word-<version>.AppImage` | Linux single-file executable |
-| `npm run dist:win` | `MD2Word Setup <version>.exe`, `MD2Word <version>.exe` | Windows installer and portable edition |
-| `npm run dist:mac` | `MD2Word-<version>.dmg` (`MD2Word-<version>-arm64.dmg` for Apple silicon) | macOS disk image |
+| `npm run dist:linux` | `md2word-<version>.AppImage` | Linux single-file executable |
+| `npm run dist:win` | `md2word Setup <version>.exe`, `md2word <version>.exe` | Windows installer and portable edition |
+| `npm run dist:mac` | `md2word-<version>.dmg` (`md2word-<version>-arm64.dmg` for Apple silicon) | macOS disk image |
 | `npm run dist` | Installer for the current platform | — |
 
 Each packaging command first runs `npm run build` to build the frontend and then packages it with electron-builder. `dist/<platform>-unpacked/` contains the unpacked application, which can be run directly for testing. The version number comes from the `version` field in `package.json`, and the packaging configuration lives in the `build` field of `package.json`.
@@ -128,12 +128,12 @@ Each packaging command first runs `npm run build` to build the frontend and then
 #### 4. Run the Installer
 - **Linux**:
   ```bash
-  chmod +x MD2Word-*.AppImage
-  ./MD2Word-*.AppImage              # you can also pass a file to open it directly: ./MD2Word-*.AppImage document.md
+  chmod +x md2word-*.AppImage
+  ./md2word-*.AppImage              # you can also pass a file to open it directly: ./md2word-*.AppImage document.md
   ```
   If FUSE is reported missing, install `libfuse2` (Ubuntu: `sudo apt install libfuse2`) or run with `--appimage-extract-and-run`.
 - **Windows**: Run the installer and follow the wizard (the installation directory can be chosen), or double-click the portable edition. If SmartScreen appears on first launch, click "More info → Run anyway".
-- **macOS**: Open the dmg and drag MD2Word into "Applications". The package is unsigned, so on first launch right-click the app and choose "Open".
+- **macOS**: Open the dmg and drag md2word into "Applications". The package is unsigned, so on first launch right-click the app and choose "Open".
 
 #### 5. Development (without packaging)
 ```bash

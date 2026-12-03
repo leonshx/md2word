@@ -150,15 +150,13 @@ export const cleanOmmlXml = (ommlXml) => {
   cleanOmml = cleanOmml.replace(/[\u2028\u2029]/g, ''); // 行分隔符和段落分隔符
   
   // 🔧 新增：修复常见的XML实体编码残留
-  cleanOmml = cleanOmml.replace(/&amp;/g, '&');
-  cleanOmml = cleanOmml.replace(/&lt;/g, '<');
-  cleanOmml = cleanOmml.replace(/&gt;/g, '>');
-  cleanOmml = cleanOmml.replace(/&quot;/g, '"');
-  cleanOmml = cleanOmml.replace(/&#39;/g, "'");
+  // 只还原重复转义（如 &amp;lt;），不能把 &lt; &amp; 还原为原字符，否则 0<α<1 等公式会生成非法 XML
+  cleanOmml = cleanOmml.replace(/&amp;(lt|gt|amp|quot|apos|#39);/g, '&$1;');
   
   // 🔧 新增：清理多余的空白字符
-  cleanOmml = cleanOmml.replace(/\s+/g, ' '); // 多个空白字符合并为单个空格
-  cleanOmml = cleanOmml.replace(/>\s+</g, '><'); // 移除标签间的空白
+  // 仅处理 ASCII 空白，保留公式中表示间距的 Unicode 空格（如 \quad 转换得到的全角空格）
+  cleanOmml = cleanOmml.replace(/[ \t\r\n]+/g, ' '); // 多个空白字符合并为单个空格
+  cleanOmml = cleanOmml.replace(/>[ \t\r\n]+</g, '><'); // 移除标签间的空白
   
   // 移除多余的命名空间声明（保留必要的m:命名空间）
   cleanOmml = cleanOmml.replace(/xmlns:mml="[^"]*"/g, '');
